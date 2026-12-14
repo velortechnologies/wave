@@ -24,6 +24,8 @@ messages carry large payloads.
 PSRT brokers use tree-based topic matching to route messages efficiently
 across hundreds of thousands of subscriptions.
 
+[Wave Enterprise demo licenses](enterprise-keys/)
+
 ## Technical documentation
 
 TBA
