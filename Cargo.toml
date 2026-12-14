@@ -10,7 +10,7 @@ readme = "README.md"
 keywords = ["psrt", "mqtt", "pubsub", "industrial", "iot"]
 categories = ["network-programming", "embedded"]
 autoexamples = false
-publish = false
+publish = ["crates-io"]
 
 [package.metadata.docs.rs]
 features = ["tokio", "server"]
