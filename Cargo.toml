@@ -66,4 +66,5 @@ required-features=["tokio","tls","crypto"]
 
 [profile.release]
 strip = true
-lto = "thin"
+lto = true
+codegen-units = 1
