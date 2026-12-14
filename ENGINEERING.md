@@ -15,7 +15,7 @@ The `server` feature exposes `wave::server`. The private Enterprise binary
 uses `server,fips` without default features; do not enable `fips` for Free.
 
 Check without binding: `target/release/waved --check -C examples/config.toml`.
-Remove --check to run. The example is anonymous, loopback-only, with subscriptions to `#` and publishing restricted to `demo/#`.
+Remove --check to run. The example is anonymous, loopback-only, with publishing and subscriptions allowed on all topics (`#`).
 Dashboard: http://127.0.0.1:8880/ with /stats JSON. Keep it private.
 No daemonization. Stop with SIGTERM. Default logging info; RUST_LOG changes
 filter, nonempty INVOCATION_ID chooses systemd formatting.
