@@ -13,7 +13,7 @@ footprint for embedded systems. In our Linux benchmark, Wave used just
 124 MiB of resident memory with 100,000 active subscriptions and 50 KB
 messages.
 
-![Velor Wave dashboard showing live MQTT traffic and queue statistics](docs/dashboard.png)
+[![Velor Wave dashboard showing live MQTT traffic and queue statistics](docs/dashboard.png)](https://github.com/velortechnologies/wave/raw/refs/heads/main/docs/dashboard.png)
 
 ## What is PSRT
 
