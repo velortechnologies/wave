@@ -693,6 +693,14 @@ fn completed(h: &mut Hub, done: &DefaultReceiver<(u64, Done)>, udp: &HashMap<Id,
         }
     }
 }
+fn print_version() {
+    println!(
+        "waved {} fips={}",
+        env!("CARGO_PKG_VERSION"),
+        cfg!(feature = "fips")
+    );
+}
+
 pub fn run(init: Init) -> Result<()> {
     let started = Instant::now();
     let mut log =
@@ -712,11 +720,7 @@ pub fn run(init: Init) -> Result<()> {
             "-C" | "--config" => path = Some(PathBuf::from(args.next().context("missing path")?)),
             "--check" => test = true,
             "--version" => {
-                println!(
-                    "waved {} fips={}",
-                    env!("CARGO_PKG_VERSION"),
-                    cfg!(feature = "fips")
-                );
+                print_version();
                 return Ok(());
             }
             _ => bail!("usage: waved [-C FILE] [--check | --version]"),
