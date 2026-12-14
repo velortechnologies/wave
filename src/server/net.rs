@@ -712,7 +712,11 @@ pub fn run(init: Init) -> Result<()> {
             "-C" | "--config" => path = Some(PathBuf::from(args.next().context("missing path")?)),
             "--check" => test = true,
             "--version" => {
-                println!("waved 0.1.0 fips={}", cfg!(feature = "fips"));
+                println!(
+                    "waved {} fips={}",
+                    env!("CARGO_PKG_VERSION"),
+                    cfg!(feature = "fips")
+                );
                 return Ok(());
             }
             _ => bail!("usage: waved [-C FILE] [--check | --version]"),
