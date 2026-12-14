@@ -4,7 +4,7 @@
 
 ## What is Velor Wave
 
-Velor Wave is a real-time message broker for Linux that brings PSRT and
+[Velor Wave](https://velortechnologies.com/tech/wave/) is a real-time message broker for Linux that brings PSRT and
 MQTT together in a single topic space. A sensor can publish over MQTT
 and a controller can subscribe over PSRT, or vice versa. No bridge needed.
 
