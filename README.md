@@ -28,7 +28,7 @@ across hundreds of thousands of subscriptions.
 
 ## Technical documentation
 
-TBA
+[Velor Wave documentation](https://atlas.velor.is/wave/)
 
 ## About the authors
 
