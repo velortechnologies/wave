@@ -1,0 +1,131 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Velor Wave · Broker</title>
+<style>body{background:#121315;color:#f2eee6;font:16px system-ui;margin:6vh auto;padding:0 clamp(16px,3vw,48px)}header{display:flex;align-items:center;gap:16px}img{width:64px}small,output{color:#dfba80}header{flex-wrap:wrap}.node{margin-left:auto;display:flex;align-items:center;gap:14px;min-width:0}#hostname{color:#c6c6c6;font:13px ui-monospace,monospace;overflow-wrap:anywhere;text-align:right}output{white-space:nowrap}#metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;margin:6px 0;font:13px/1.35 system-ui}
+#metrics button{background:none;border:0;color:#c6c6c6;font:inherit;cursor:pointer;text-align:left;min-width:0;display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid #333}
+#metrics button:hover{background:#242424;color:#dfba80}
+#metrics button:focus-visible{outline:1px solid #dfba80}
+#metrics button[aria-pressed=true]{font-weight:700;color:#f2eee6}
+#metrics span,#uptime span{font-family:ui-monospace,monospace;overflow-wrap:anywhere;text-align:right}
+#uptime{margin-top:14px;color:#aaa;font-size:12px}#uptime span{color:#c6c6c6}
+@media(max-width:600px){#metrics{grid-template-columns:1fr}}
+#charts>div{min-width:0}#charts small{display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px;font-variant-numeric:tabular-nums}
+#charts span{font-size:12px;color:#c6c6c6}.plot{margin:7px 0;background:#191b1d;border-radius:4px;padding:12px 13px 7px 6px;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;font:11px/1 system-ui;font-variant-numeric:tabular-nums;color:#b6b9bf}
+.yticks,.xticks{display:flex;justify-content:space-between}
+.yticks{flex-direction:column;text-align:right;margin:-5.5px 0}
+.xticks{grid-column:2;height:12px;position:relative}
+.xticks div{position:absolute;transform:translateX(-50%);white-space:nowrap}
+svg{display:block;width:100%;height:84px;overflow:visible}
+path{fill:none;stroke:#353637}polyline{stroke:#dfba80;fill:none;stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}.plot{position:relative}.trace{position:relative}.trace::after{content:"";position:absolute;right:-3px;top:var(--now,100%);transform:translateY(-50%);width:6px;height:6px;border-radius:50%;background:#ffe0a6}
+#charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}pre{white-space:pre-wrap}</style>
+<header><img src="/logo.png" alt=""><h1>Velor Wave</h1><div class="node"><span id="hostname"></span><output>Connecting</output></div></header>
+<div id="legend" style="font-size:11px;color:#aaa;margin-bottom:10px">LAST 5 MIN · 1 s intervals · now / peak</div><div id="charts"></div><div id="metrics" role="group" aria-label="Broker statistics"></div><div id="uptime">Version: <span id="version"></span>, Uptime: <span id="elapsed"></span></div><pre></pre>
+<script>
+const plots={},statusLine=document.querySelector('output');
+const gauge=i=>row=>row[i];
+const rate=i=>(row,prev)=>1000*(row[i]-prev[i])/Math.max(1,row[0]-prev[0]);
+function mean(row,prev){
+ const n=row[2]-prev[2];
+ return n?(row[14]-prev[14])/n/1000:0;
+}
+const entries=[
+ ['psrt','PSRT clients',d=>d.psrt,gauge(7)],
+ ['mqtt','MQTT clients',d=>d.mqtt,gauge(8)],
+ ['subscriptions','Subscriptions',d=>d.subscriptions,gauge(9),null,true],
+ ['sub_ops','Subscription operations',d=>d.stats.sub_ops,rate(5),'Subscription operations/s',true],
+ ['published','Published',d=>d.stats.published,rate(1),'Published/s',true],
+ ['delivered','Delivered',d=>d.stats.sent,rate(2),'Delivered/s',true],
+ ['published_bytes','Published bytes',d=>d.stats.pub_bytes,rate(3),'Published B/s'],
+ ['delivered_bytes','Delivered bytes',d=>d.stats.sent_bytes,rate(4),'Delivered B/s'],
+ ['queued','Queued',d=>d.queued,gauge(10)],
+ ['queued_bytes','Queued bytes',d=>d.bytes,gauge(11)],
+ ['dropped','Dropped',d=>d.stats.dropped,rate(12),'Dropped/s'],
+ ['rejected','Rejected',d=>d.stats.rejected,rate(13),'Rejected/s'],
+ ['dispatch','Dispatch max 60s (µs)',d=>(d.dispatch_max_60s_ns/1000).toFixed(3),mean,'Mean dispatch (µs)']
+];
+let rows=[];
+const metrics=document.querySelector('#metrics');
+function uptime(seconds){
+ const days=Math.floor(seconds/86400);
+ return (days?days+'d ':'')+[Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+const fmt=new Intl.NumberFormat('en-US',{maximumFractionDigits:3});
+const selection=new URLSearchParams(location.search).get('charts');
+const selected=new Set(selection?.split(','));
+function syncCharts(save){
+ const keys=entries.filter((_,i)=>!plots[i].hidden).map(([key])=>key);
+ document.querySelector('#legend').hidden=!keys.length;
+ if(save){
+  const url=new URL(location.href);
+  url.searchParams.set('charts',keys.join(','));
+  url.search=url.search.replace(/%2C/g,',');
+  history.replaceState(null,'',url);
+ }
+}
+entries.forEach(([key,label,,,chart,active],i)=>{
+ const box=document.createElement('div');
+ box.innerHTML='<small></small><div class="plot"><div class="yticks"><div></div><div></div><div>0</div></div><div class="trace"><svg viewBox="0 0 360 84" preserveAspectRatio="none"><path d="M0 0H360 M0 42H360 M0 84H360 M0 0V84 M72 0V84 M144 0V84 M216 0V84 M288 0V84 M360 0V84"/><polyline/></svg></div><div class="xticks"></div></div>';
+ for(let k=0;k<=5;k++){
+  const tick=document.createElement('div');
+  tick.style.left=(20*k)+'%';
+  tick.textContent=k===5?'0 s':String(60*k-300);
+  box.querySelector('.xticks').append(tick);
+ }
+ const title=box.querySelector('small');title.textContent=chart||label;title.append(document.createElement('span'));
+ document.querySelector('#charts').append(box);plots[i]=box;
+ const button=document.createElement('button');
+ button.type='button';
+ button.title='Toggle chart: '+(chart||label);
+ button.textContent=label;
+ button.append(document.createElement('span'));
+ metrics.append(button);
+ box.hidden=selection===null?!active:!selected.has(key);
+ button.setAttribute('aria-pressed',String(!box.hidden));
+ button.onclick=()=>{
+  box.hidden=!box.hidden;
+  button.setAttribute('aria-pressed',String(!box.hidden));
+  syncCharts(true);
+  draw();
+ };
+});
+syncCharts(false);
+const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumSignificantDigits:3});
+function scale(peak){
+ if(!peak)return 1;
+ const base=10**Math.floor(Math.log10(peak));
+ return [1,2,2.5,4,5,6,8,10].find(n=>n*base>=peak)*base;
+}
+function draw(){
+ if(!rows.length)return;
+ const end=rows.at(-1)[0];
+ entries.forEach(([,,,sample],i)=>{
+  const box=plots[i];if(box.hidden)return;
+  const points=rows.map((row,j)=>{
+   const prev=rows[j-1]||row;
+   const v=sample(row,prev);
+   return [Math.max(0,360-360*(end-row[0])/300000),v];
+  });
+  const peak=Math.max(...points.map(p=>p[1]));
+  const top=scale(peak);
+  const ticks=box.querySelector('.yticks').children;
+  ticks[0].textContent=compact.format(top);
+  ticks[1].textContent=compact.format(top/2);
+  const y=v=>84*(1-v/top);
+  const now=points.at(-1)[1];
+  box.querySelector('span').textContent=fmt.format(now)+' / '+fmt.format(peak);
+  box.querySelector('polyline').setAttribute('points',points.map(([x,v])=>x+','+y(v)).join(' '));
+  box.querySelector('.trace').style.setProperty('--now',100*y(now)/84+'%');
+ });
+}
+async function update(){
+try{
+const r=await fetch('/stats?history=1',{cache:'no-store',signal:AbortSignal.timeout(3500)});if(!r.ok)throw Error();
+const d=await r.json();
+rows=d.history;
+draw();
+entries.forEach(([,,value],i)=>{metrics.children[i].lastElementChild.textContent=value(d)});
+document.querySelector('#version').textContent=d.version;
+document.querySelector('#elapsed').textContent=uptime(d.uptime);
+document.querySelector('pre').textContent=d.peers?'Replication\n'+JSON.stringify(d.peers,null,2):'';
+document.querySelector('#hostname').textContent=d.hostname;statusLine.textContent='● LIVE'
+}catch{statusLine.textContent='○ OFFLINE'}finally{setTimeout(update,1000)}}update()
+</script></html>

@@ -1,0 +1,38 @@
+# Velor Wave
+
+<img src="logo.png" width="100" alt="Velor Wave" />
+
+## What is Velor Wave
+
+Velor Wave is a real-time message broker for Linux that brings PSRT and
+MQTT together in a single topic space. A sensor can publish over MQTT
+and a controller can subscribe over PSRT, or vice versa. No bridge needed.
+
+Written in Rust, Wave combines low-latency delivery with a small memory
+footprint for embedded systems. In our Linux benchmark, Wave used just
+124 MiB of resident memory with 100,000 active subscriptions and 50 KB
+messages.
+
+![Velor Wave dashboard showing live MQTT traffic and queue statistics](docs/dashboard.png)
+
+## What is PSRT
+
+PSRT is a publish/subscribe protocol for real-time industrial telemetry.
+It's designed to keep latency low, even when bandwidth is limited or
+messages carry large payloads.
+
+PSRT brokers use tree-based topic matching to route messages efficiently
+across hundreds of thousands of subscriptions.
+
+## Technical documentation
+
+TBA
+
+## About the authors
+
+[Velor Technologies](https://velortechnologies.com/) is a Texas-based engineering company specialising in
+IoT, robotics and AI.
+
+We build systems for power plants, factories and urban infrastructure.
+Our largest deployments connect over a million sensors and controlled
+devices, and that number keeps growing.

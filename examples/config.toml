@@ -1,0 +1,26 @@
+# Local demonstration only. For TLS set tls_cert/tls_key (PEM), remove
+# allow_no_tls, disable anonymous access and switch mqtt.bind to bind_tls.
+[server]
+workers = 4
+data_queue = 1024
+max_topic_length = 65535
+max_topic_depth = 64
+max_pub_size = 1100000
+bind_stats = "127.0.0.1:8880"
+
+[proto]
+bind = "127.0.0.1:2873"
+bind_udp = "127.0.0.1:2873"
+allow_no_tls = true
+timeout = 10
+
+[auth]
+allow_anonymous = true
+
+[mqtt]
+bind = "127.0.0.1:1883"
+
+# Optional. Each field can be set independently.
+# [rt]
+# cpus = "4-7,10"
+# priority = 10
