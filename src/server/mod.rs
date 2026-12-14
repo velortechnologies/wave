@@ -385,10 +385,7 @@ impl Hub {
                 }
             }
             2 | 3 => {
-                let ts = bytes[5..]
-                    .split(|x| *x == 0)
-                    .map(|p| normalize(std::str::from_utf8(p)?, true))
-                    .collect::<Result<Vec<_>>>()?;
+                let ts = ps_filters(&bytes[5..])?;
                 if bytes[0] == 2
                     && (ts.iter().any(|topic| {
                         !self.valid(topic) || !self.acl.allow(&session.user, topic, false)
@@ -455,5 +452,29 @@ mod dispatch_tests {
         w.record(at(61), ns(450));
         assert_eq!(w.peak(at(75)), ns(450));
         assert_eq!(w.peak(at(121)), Duration::ZERO);
+    }
+}
+
+fn ps_filters(body: &[u8]) -> Result<Vec<String>> {
+    // PSRT bulk clients may terminate every filter, including the last, with NUL.
+    body.split(|x| *x == 0)
+        .filter(|p| !p.is_empty())
+        .map(|p| normalize(std::str::from_utf8(p)?, true))
+        .collect()
+}
+
+#[cfg(test)]
+mod ps_filter_tests {
+    use super::ps_filters;
+
+    #[test]
+    fn ignore_empty_entries_only() {
+        assert_eq!(ps_filters(b"NODE/ST/+\0").unwrap(), ["NODE/ST/+"]);
+        assert_eq!(ps_filters(b"\0a\0\0b/#\0\0").unwrap(), ["a", "b/#"]);
+        assert_eq!(ps_filters(b"a\0b").unwrap(), ["a", "b"]);
+        assert_eq!(ps_filters(b"\0\0").unwrap(), Vec::<String>::new());
+        assert_eq!(ps_filters(b"").unwrap(), Vec::<String>::new());
+        assert!(ps_filters(b"a\0\0bad/#/x\0").is_err());
+        assert!(ps_filters(b"a\0\xff\0").is_err());
     }
 }
