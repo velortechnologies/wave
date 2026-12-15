@@ -1,4 +1,4 @@
-# Velor Wave 0.1.1 · Linux engineering preview
+# Velor Wave 0.1.2 · Linux engineering preview
 
 One package, `velor-wave` (library `wave`), built with stable Rust, edition 2024.
 Default: PSRT client with `tls` and `crypto`. No broker dependencies.

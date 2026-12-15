@@ -1,6 +1,6 @@
 [package]
 name = "velor-wave"
-version = "0.1.1"
+version = "0.1.2"
 authors = ["Serhij S. <s@velor.is>"]
 edition = "2024"
 license = "Apache-2.0"
@@ -34,10 +34,10 @@ tls = ["dep:rustls", "rustls/ring", "dep:webpki-roots", "tokio-rustls?/ring"]
 crypto = ["dep:ring"]
 tokio = ["dep:tokio","dep:tokio-rustls"]
 cli = ["dep:rtsc", "dep:crossterm", "dep:byte-unit", "dep:clap", "tls", "crypto"]
-server = ["dep:anyhow", "dep:mio", "dep:rustls", "dep:aws-lc-rs", "dep:signal-hook", "dep:serde", "dep:serde_yaml2", "dep:serde_json", "dep:toml", "dep:bcrypt", "dep:hex", "dep:rtsc", "dep:log", "dep:env_logger", "dep:rustix", "dep:thread-priority", "rustls/aws_lc_rs"]
+server = ["dep:anyhow", "dep:mio", "dep:rustls", "dep:aws-lc-rs", "dep:signal-hook", "dep:serde", "dep:serde_yaml2", "dep:serde_json", "dep:toml", "dep:bcrypt", "dep:hex", "dep:rtsc", "dep:log", "dep:env_logger", "rustls/aws_lc_rs"]
 fips = ["server", "rustls/fips", "aws-lc-rs/fips"]
 [dependencies]
-rtsc={version="0.4.5",optional=true}
+rtsc={version="0.5.1",optional=true}
 crossterm = { version="0.29",optional=true,default-features=false,features=["events"] }
 byte-unit = { version="4",optional=true,default-features=false,features=["std"] }
 rustls = {version="0.23", optional=true, default-features=false, features=["std","tls12"]}
@@ -58,8 +58,6 @@ bcrypt = { version = "0.17", optional = true }
 hex = { version = "0.4", optional = true }
 log = { version = "0.4", optional = true }
 env_logger = { version = "0.11", optional = true }
-rustix = { version = "1", features = ["thread"], optional = true }
-thread-priority = { version = "3.1.1", optional = true }
 [[example]]
 name="roundtrip"
 required-features=["tokio","tls","crypto"]

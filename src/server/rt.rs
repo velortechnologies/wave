@@ -1,9 +1,8 @@
 use anyhow::{Context, Result, ensure};
-use rustix::thread::{CpuSet, sched_getaffinity, sched_setaffinity};
-use thread_priority::{
-    RealtimeThreadSchedulePolicy, ThreadPriority, ThreadSchedulePolicy,
-    set_thread_priority_and_policy, thread_native_id, thread_schedule_policy_param,
-};
+use rtsc::thread_rt::{self, Params, Scheduling};
+
+// Linux cpu_set_t on supported Wave targets.
+const CPU_COUNT: usize = 1024;
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,20 +14,22 @@ fn cpu(text: &str) -> Result<usize> {
     let text = text.trim();
     ensure!(text.bytes().all(|v| v.is_ascii_digit()), "invalid CPU ID");
     let index = text.parse::<usize>().context("invalid CPU ID")?;
-    ensure!(index < CpuSet::MAX_CPU, "CPU ID out of range");
+    ensure!(index < CPU_COUNT, "CPU ID out of range");
     Ok(index)
 }
-fn mask(text: &str) -> Result<CpuSet> {
-    let mut cpus = CpuSet::new();
+fn mask(text: &str) -> Result<Vec<usize>> {
+    let mut cpus = [false; CPU_COUNT];
     for part in text.split(',') {
         let (low, high) = part.split_once('-').unwrap_or((part, part));
         let (first, last) = (cpu(low)?, cpu(high)?);
         ensure!(first <= last, "reversed CPU range");
-        for index in first..=last {
-            cpus.set(index);
-        }
+        cpus[first..=last].fill(true);
     }
-    Ok(cpus)
+    Ok(cpus
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, set)| set.then_some(i))
+        .collect())
 }
 impl Rt {
     pub(crate) fn configure(&self, check: bool) -> Result<()> {
@@ -46,24 +47,26 @@ impl Rt {
             return Ok(());
         }
         if let Some(cpus) = target {
-            sched_setaffinity(None, &cpus).context("cannot apply rt.cpus")?;
+            thread_rt::apply_for_current(&Params::new().with_cpu_ids(&cpus))
+                .context("cannot apply rt.cpus")?;
             ensure!(
-                sched_getaffinity(None)? == cpus,
+                thread_rt::get_for_current()
+                    .context("cannot verify rt.cpus")?
+                    .cpu_ids()
+                    == cpus,
                 "rt.cpus restricted by cpuset or offline CPU"
             );
         }
         if let Some(priority) = self.priority {
-            let policy = ThreadSchedulePolicy::Realtime(RealtimeThreadSchedulePolicy::Fifo);
-            let tid = thread_native_id();
-            set_thread_priority_and_policy(
-                tid,
-                ThreadPriority::Crossplatform(priority.try_into().map_err(anyhow::Error::msg)?),
-                policy,
-            )
-            .context("cannot apply SCHED_FIFO: check LimitRTPRIO")?;
-            let (actual, param) = thread_schedule_policy_param(tid)?;
+            let priority = Some(i32::from(priority));
+            let params = Params::new()
+                .with_scheduling(Scheduling::FIFO)
+                .with_priority(priority);
+            thread_rt::apply_for_current(&params)
+                .context("cannot apply SCHED_FIFO: check LimitRTPRIO")?;
+            let actual = thread_rt::get_for_current().context("cannot verify SCHED_FIFO")?;
             ensure!(
-                actual == policy && param.sched_priority == i32::from(priority),
+                actual.scheduling() == Scheduling::FIFO && actual.priority() == priority,
                 "unexpected scheduler settings"
             );
         }
@@ -73,10 +76,28 @@ impl Rt {
 }
 #[test]
 fn ranges() {
-    let set = mask("1,3-5, 5").unwrap();
-    assert_eq!(set.count(), 4);
-    assert!(set.is_set(1) && set.is_set(4) && !set.is_set(2));
-    for bad in ["", "2-1", "1,", "-1", "1-2-3", "999999", "x"] {
+    assert_eq!(mask("5, 1,3-5, 5").unwrap(), [1, 3, 4, 5]);
+    assert_eq!(mask("1023").unwrap(), [1023]);
+    for bad in ["", "2-1", "1,", "-1", "1-2-3", "1024", "0-999999", "x"] {
         assert!(mask(bad).is_err());
+    }
+}
+
+#[test]
+fn check_only_validates() {
+    let rt = Rt {
+        cpus: Some("0-2".into()),
+        priority: Some(99),
+    };
+    rt.configure(true).unwrap();
+    for priority in [0, 100] {
+        assert!(
+            Rt {
+                cpus: None,
+                priority: Some(priority)
+            }
+            .configure(true)
+            .is_err()
+        );
     }
 }
