@@ -1,6 +1,6 @@
 use super::{
-    Context, Duration, Hub, Id, Login, Msg, Read, Result, State, Sub, bail, cost, enc, ensure,
-    normalize, packet,
+    Context, Duration, HashSet, Hub, Id, Login, Msg, Read, Result, State, Sub, bail, cost, enc,
+    ensure, normalize, packet,
 };
 fn ack(op: u8, id: u16) -> Vec<u8> {
     packet(op, &id.to_be_bytes())
@@ -250,6 +250,13 @@ impl Hub {
         }
         ensure!(!reader.0.is_empty(), "no filters");
         let mut edits = vec![];
+        let remaining = self
+            .cfg
+            .server
+            .max_subscriptions
+            .unwrap_or(65536)
+            .saturating_sub(session.filters.len());
+        let mut additions = HashSet::new();
         while !reader.0.is_empty() {
             let t = normalize(reader.str()?, true)?;
             if sub {
@@ -262,11 +269,16 @@ impl Hub {
                 if t.starts_with("$share/")
                     || !self.valid(&t)
                     || !self.acl.allow(&session.user, &t, false)
-                    || session.filters.len() + edits.len()
-                        >= self.cfg.server.max_subscriptions.unwrap_or(65536)
+                    || (additions.len() >= remaining
+                        && !session.filters.contains_key(&t)
+                        && !additions.contains(&t))
                 {
                     bytes.push(if lvl == 5 { 135 } else { 128 });
                 } else {
+                    // Only later entries need to know about this new slot.
+                    if !reader.0.is_empty() && !session.filters.contains_key(&t) {
+                        additions.insert(t.clone());
+                    }
                     edits.push((
                         t,
                         Some(Sub {

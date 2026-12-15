@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 use config::{Access, Config};
 use net::{Conn, State, Task};
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     net::SocketAddr,
     sync::Arc,
     time::{Duration, Instant},
@@ -386,11 +386,23 @@ impl Hub {
             }
             2 | 3 => {
                 let ts = ps_filters(&bytes[5..])?;
+                let remaining = self
+                    .cfg
+                    .server
+                    .max_subscriptions
+                    .unwrap_or(65536)
+                    .saturating_sub(session.filters.len());
+                // Only count distinct additions when the entire batch might not fit.
                 if bytes[0] == 2
                     && (ts.iter().any(|topic| {
                         !self.valid(topic) || !self.acl.allow(&session.user, topic, false)
-                    }) || session.filters.len() + ts.len()
-                        > self.cfg.server.max_subscriptions.unwrap_or(65536))
+                    }) || (ts.len() > remaining
+                        && ts
+                            .iter()
+                            .filter(|t| !session.filters.contains_key(*t))
+                            .collect::<HashSet<_>>()
+                            .len()
+                            > remaining))
                 {
                     self.status(id, 254);
                 } else {
