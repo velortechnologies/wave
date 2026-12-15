@@ -24,16 +24,21 @@ messages carry large payloads.
 PSRT brokers use tree-based topic matching to route messages efficiently
 across hundreds of thousands of subscriptions.
 
-[Wave Enterprise demo licenses](enterprise-keys/)
-
 ## Technical documentation
 
 [Velor Wave documentation](https://atlas.velor.is/wave/)
 
+## Enterprise edition
+
+[Wave Enterprise demo licenses](enterprise-keys/)
+
+For the fully functional Enterprise edition, contact [Velor
+Technologies](https://velortechnologies.com).
+
 ## About the authors
 
-[Velor Technologies](https://velortechnologies.com/) is a Texas-based engineering company specialising in
-IoT, robotics and AI.
+[Velor Technologies](https://velortechnologies.com/) is a Texas-based
+engineering company specialising in IoT, robotics and AI.
 
 We build systems for power plants, factories and urban infrastructure.
 Our largest deployments connect over a million sensors and controlled

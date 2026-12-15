@@ -3,10 +3,10 @@
 These three demo licenses have no time limit. Each is valid only on the
 matching Linux hostname: `node1`, `node2` or `node3`.
 
-Use the Wave Enterprise binary. Check the hostname **inside** the VM or
-container running the broker. Copy the matching file next to your
-configuration and set `server.license` in the existing server section.
-For example, on `node1`:
+Use the Wave Enterprise binary. For VMs, check the hostname **inside** the VM
+or container running the broker. Copy the matching file next to your
+configuration and set `server.license` in the existing server section. For
+example, on `node1`:
 
 ```toml
 [server]
