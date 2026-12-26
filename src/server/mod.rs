@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod config;
+mod eva;
 mod mqtt;
 mod net;
 mod rt;

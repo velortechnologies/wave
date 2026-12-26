@@ -539,7 +539,7 @@ impl Drop for Paths {
         }
     }
 }
-type Init = fn(&Config) -> Result<Option<Box<dyn Replica>>>;
+pub(super) type Init = fn(&Config) -> Result<Option<Box<dyn Replica>>>;
 fn accept(h: &mut Hub, l: &Listener, poll: &Poll, mut seq: usize) -> Result<usize> {
     let timeout = h.timeout;
     loop {
@@ -597,7 +597,58 @@ struct Sockets {
     seq: usize,
     paths: Paths,
 }
-fn bind(cfg: &Config, poll: &Poll, test: bool) -> Result<Sockets> {
+struct Security {
+    acl: Arc<Access>,
+    tls: Option<Arc<rustls::ServerConfig>>,
+}
+impl Security {
+    fn load(cfg: &Config) -> Result<Self> {
+        rustls::crypto::aws_lc_rs::default_provider()
+            .install_default()
+            .map_err(|_| anyhow::anyhow!("provider"))?;
+        Ok(Self {
+            acl: Arc::new(Access::read(cfg)?),
+            tls: cfg.tls()?,
+        })
+    }
+}
+pub(super) struct Bound(Poll, Sockets, Security);
+
+pub(super) fn prebind(cfg: &Config) -> Result<Bound> {
+    let poll = Poll::new()?;
+    let security = Security::load(cfg)?;
+    let sockets = bind(cfg, &poll, false, true)?;
+    Ok(Bound(poll, sockets, security))
+}
+
+// PSRT leaves its socket behind on service shutdown. Never replace a
+// listener, symlink or regular file, even when running as the launcher.
+fn eva_listener(path: &str) -> Result<UnixListener> {
+    use std::fs;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+    let listener = match UnixListener::bind(path) {
+        Ok(v) => v,
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+            let old = fs::symlink_metadata(path)?;
+            ensure!(old.file_type().is_socket(), "not a socket: {path}");
+            ensure!(
+                matches!(UnixStream::connect(path), Err(ref err) if err.kind()==std::io::ErrorKind::ConnectionRefused),
+                "busy socket: {path}"
+            );
+            let now = fs::symlink_metadata(path)?;
+            ensure!(
+                old.ino() == now.ino() && old.dev() == now.dev(),
+                "socket changed: {path}"
+            );
+            fs::remove_file(path)?;
+            UnixListener::bind(path)?
+        }
+        Err(e) => return Err(e.into()),
+    };
+    fs::set_permissions(path, fs::Permissions::from_mode(0o770))?;
+    Ok(listener)
+}
+fn bind(cfg: &Config, poll: &Poll, test: bool, eva: bool) -> Result<Sockets> {
     let mut ls = HashMap::new();
     let mut udp = HashMap::new();
     let mut seq = 1usize;
@@ -630,7 +681,11 @@ fn bind(cfg: &Config, poll: &Poll, test: bool) -> Result<Sockets> {
             if test {
                 continue;
             }
-            let mut s = UnixListener::bind(x)?;
+            let mut s = if eva {
+                eva_listener(x)?
+            } else {
+                UnixListener::bind(x)?
+            };
             paths.0.push(x.into());
             poll.registry()
                 .register(&mut s, Token(seq), Interest::READABLE)?;
@@ -702,7 +757,13 @@ fn print_version() {
 }
 
 pub fn run(init: Init) -> Result<()> {
-    let started = Instant::now();
+    if std::env::args().nth(1).as_deref() == Some("--eva-svc") {
+        ensure!(
+            std::env::args().count() == 2,
+            "--eva-svc takes no other options"
+        );
+        return super::eva::launch(init);
+    }
     let mut log =
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
     log.format_target(false)
@@ -723,27 +784,43 @@ pub fn run(init: Init) -> Result<()> {
                 print_version();
                 return Ok(());
             }
-            _ => bail!("usage: waved [-C FILE] [--check | --version]"),
+            _ => bail!("usage: waved --eva-svc | [-C FILE] [--check | --version]"),
         }
     }
-    rustls::crypto::aws_lc_rs::default_provider()
-        .install_default()
-        .map_err(|_| anyhow::anyhow!("provider"))?;
-    let cfg = Config::load(path)?;
-    let acl = Arc::new(Access::read(&cfg)?);
-    let tls = cfg.tls()?;
+    serve(init, Config::load(path)?, test, Arc::default(), None)
+}
+pub(super) fn serve(
+    init: Init,
+    cfg: Config,
+    test: bool,
+    stop: Arc<AtomicBool>,
+    service: Option<(Bound, tokio::sync::oneshot::Sender<()>)>,
+) -> Result<()> {
+    let started = Instant::now();
+    let (security, bound) = if let Some((Bound(poll, sockets, security), tx)) = service {
+        (security, Some((poll, sockets, tx)))
+    } else {
+        (Security::load(&cfg)?, None)
+    };
+    let Security { acl, tls } = security;
     if let Some(rt) = &cfg.rt {
         rt.configure(test)?;
     }
     let rep = init(&cfg)?;
     let workers = cfg.server.workers.unwrap_or(1);
-    let poll = Poll::new()?;
+    let (poll, sockets, ready) = if let Some((poll, sockets, tx)) = bound {
+        (poll, sockets, Some(tx))
+    } else {
+        let poll = Poll::new()?;
+        let sockets = bind(&cfg, &poll, test, false)?;
+        (poll, sockets, None)
+    };
     let Sockets {
         ls,
         udp,
         seq,
         mut paths,
-    } = bind(&cfg, &poll, test)?;
+    } = sockets;
     if test {
         return Ok(());
     }
@@ -752,12 +829,14 @@ pub fn run(init: Init) -> Result<()> {
         paths.0.push(p.into());
         writeln!(f, "{}", std::process::id())?;
     }
-    let stop = Arc::new(AtomicBool::new(false));
+
     let reload = Arc::new(AtomicBool::new(false));
-    for sig in [SIGINT, SIGTERM] {
-        signal_hook::flag::register(sig, stop.clone())?;
+    if ready.is_none() {
+        for sig in [SIGINT, SIGTERM] {
+            signal_hook::flag::register(sig, stop.clone())?;
+        }
+        signal_hook::flag::register(SIGHUP, reload.clone())?;
     }
-    signal_hook::flag::register(SIGHUP, reload.clone())?;
     let (todo, done) = pool(workers, Waker::new(poll.registry(), Token(0))?);
     let timeout = Duration::from_secs_f64(cfg.proto.timeout.unwrap_or(10.));
     let h = Hub {
@@ -789,6 +868,10 @@ pub fn run(init: Init) -> Result<()> {
         "WAVE_READY workers={workers} fips={}",
         cfg!(feature = "fips")
     );
+    if let Some(tx) = ready {
+        tx.send(())
+            .map_err(|()| anyhow::anyhow!("launcher stopped"))?;
+    }
     event_loop(
         h,
         poll,
@@ -883,4 +966,30 @@ fn event_loop(
     }
     log::info!("stopped");
     Ok(())
+}
+
+#[cfg(test)]
+mod eva_tests {
+    use super::*;
+    #[test]
+    fn only_reuse_stale_sockets() {
+        let dir = std::env::temp_dir().join(format!("wave-socket-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("test.sock");
+        let p = path.to_str().unwrap();
+        std::fs::write(p, b"keep").unwrap();
+        assert!(eva_listener(p).is_err());
+        assert_eq!(std::fs::read(p).unwrap(), b"keep");
+        std::fs::remove_file(p).unwrap();
+        let live = eva_listener(p).unwrap();
+        assert!(eva_listener(p).is_err());
+        drop(live);
+        let link = dir.join("link.sock");
+        std::os::unix::fs::symlink(p, &link).unwrap();
+        assert!(eva_listener(link.to_str().unwrap()).is_err());
+        drop(eva_listener(p).unwrap());
+        std::fs::remove_file(link).unwrap();
+        std::fs::remove_file(p).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 }

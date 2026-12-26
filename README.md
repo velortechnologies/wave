@@ -28,6 +28,8 @@ across hundreds of thousands of subscriptions.
 
 [Velor Wave documentation](https://atlas.velor.is/wave/)
 
+[Run waved as an EVA ICS 4 service](https://atlas.velor.is/wave/eva_embedded.html)
+
 ## Enterprise edition
 
 [Wave Enterprise demo licenses](enterprise-keys/)

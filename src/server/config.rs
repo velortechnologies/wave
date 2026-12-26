@@ -126,6 +126,10 @@ impl Config {
             _ => bail!("expected TOML or YAML"),
         };
         c.dir = file.parent().context("missing config directory")?.into();
+        c.validated()
+    }
+    pub(super) fn validated(self) -> Result<Self> {
+        let c = self;
         let s = &c.server;
         ensure!(
             (1..=256).contains(&s.workers.unwrap_or(1))
